@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citadel</title>
+<link rel="icon" href="/citadel.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/estilo.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="masthead">
+    <div class="marca">
+      <img src="/citadel.svg" width="40" height="40" alt="">
+      <div class="palavra">Citadel<small data-i18n="subtitulo"></small></div>
+    </div>
+    <div class="barra">
+      <input id="pesquisa" type="search" autocomplete="off"
+             data-i18n-ph="pesquisa_placeholder" data-i18n-aria="pesquisa_aria">
+    </div>
+    <button id="abrir-definicoes" class="botao-icone" type="button"
+            data-i18n-aria="definicoes" data-i18n-title="definicoes">⚙</button>
+  </div>
+  <nav class="chips" id="chips" data-i18n-aria="filtrar_plataforma"></nav>
+</header>
+
+<main>
+  <div id="avisos" hidden></div>
+  <p id="contagem" data-i18n="a_carregar"></p>
+  <div id="grelha"></div>
+  <p id="vazio" class="vazio" hidden data-i18n="vazio_filtro"></p>
+  <div id="boas-vindas" class="vazio" hidden>
+    <p data-i18n="biblioteca_vazia"></p>
+    <button id="boas-vindas-definicoes" type="button" class="botao" data-i18n="abrir_definicoes"></button>
+  </div>
+</main>
+
+<footer>
+  <details id="manual">
+    <summary data-i18n="manual_titulo"></summary>
+    <form id="form-manual" class="linha">
+      <select id="m-tipo" data-i18n-aria="manual_tipo">
+        <option value="comando" data-i18n="manual_tipo_comando"></option>
+        <option value="web" data-i18n="manual_tipo_web"></option>
+      </select>
+      <input id="m-titulo" type="text" required data-i18n-ph="manual_titulo_ph">
+      <input id="m-valor" type="text" required data-i18n-ph="manual_comando_ph">
+      <input id="m-plataforma" type="text" list="lista-plataformas" data-i18n-ph="manual_plataforma_ph">
+      <datalist id="lista-plataformas"></datalist>
+      <button type="submit" class="botao" data-i18n="adicionar"></button>
+    </form>
+    <p class="nota" data-i18n="manual_nota"></p>
+    <ul id="lista-manual"></ul>
+  </details>
+
+  <section id="streaming">
+    <h2 data-i18n="streaming_titulo"></h2>
+    <div id="streaming-lista"></div>
+    <p class="nota" data-i18n="streaming_nota"></p>
+  </section>
+  <p class="assinatura" data-i18n="assinatura"></p>
+</footer>
+
+<dialog id="definicoes">
+  <form id="form-definicoes" method="dialog">
+    <h2 data-i18n="definicoes"></h2>
+    <div id="def-avisos"></div>
+
+    <fieldset>
+      <legend data-i18n="def_geral"></legend>
+      <label><span data-i18n="def_idioma"></span><select id="d-idioma"></select></label>
+      <label><span data-i18n="def_porta"></span><input id="d-porta" type="number" min="1024" max="65535"></label>
+      <label><span data-i18n="def_pasta_jogos"></span><input id="d-pasta-jogos" type="text"></label>
+      <p class="nota" id="d-pasta-jogos-estado"></p>
+      <label><span data-i18n="def_browser"></span><input id="d-browser" type="text" data-i18n-ph="def_browser_ph"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Steam</legend>
+      <label class="caixa"><input id="d-steam-ativo" type="checkbox"><span data-i18n="def_ativo"></span></label>
+      <p class="nota estado" id="e-steam"></p>
+      <label><span data-i18n="def_pastas_extra"></span><textarea id="d-steam-extra" rows="2" data-i18n-ph="def_pastas_extra_ph"></textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Heroic (Epic · GOG · Amazon)</legend>
+      <label class="caixa"><input id="d-heroic-ativo" type="checkbox"><span data-i18n="def_ativo"></span></label>
+      <p class="nota estado" id="e-heroic"></p>
+      <label><span data-i18n="def_pastas_extra"></span><textarea id="d-heroic-extra" rows="2" data-i18n-ph="def_pastas_extra_ph"></textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Lutris</legend>
+      <label class="caixa"><input id="d-lutris-ativo" type="checkbox"><span data-i18n="def_ativo"></span></label>
+      <p class="nota estado" id="e-lutris"></p>
+      <label><span data-i18n="def_lutris_bd"></span><input id="d-lutris-bd" type="text" data-i18n-ph="def_auto_ph"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="def_emuladores"></legend>
+      <label class="caixa"><input id="d-emu-predef" type="checkbox"><span data-i18n="def_emu_predef"></span></label>
+      <p class="nota estado" id="e-emuladores"></p>
+      <div id="d-emus"></div>
+      <button id="d-emu-adicionar" type="button" class="botao secundario" data-i18n="def_emu_adicionar"></button>
+      <p class="nota" data-i18n="def_emu_nota"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="def_catalogo"></legend>
+      <label><span data-i18n="def_catalogo_url"></span><input id="d-catalogo" type="url" data-i18n-ph="def_catalogo_ph"></label>
+      <p class="nota" data-i18n="def_catalogo_nota"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="def_sistema"></legend>
+      <p class="nota" id="e-sistema"></p>
+      <p class="nota" data-i18n="def_sem_passwords"></p>
+    </fieldset>
+
+    <div class="acoes">
+      <button id="d-fechar" type="button" class="botao secundario" data-i18n="fechar"></button>
+      <button id="d-gravar" type="button" class="botao" data-i18n="gravar"></button>
+    </div>
+  </form>
+</dialog>
+
+<template id="t-emu">
+  <div class="emu">
+    <input class="e-nome" type="text" data-i18n-ph="emu_nome">
+    <input class="e-plataforma" type="text" data-i18n-ph="emu_plataforma">
+    <input class="e-comando" type="text" data-i18n-ph="emu_comando">
+    <input class="e-pasta" type="text" data-i18n-ph="emu_pasta">
+    <input class="e-exts" type="text" data-i18n-ph="emu_extensoes">
+    <button class="e-remover botao-icone" type="button" data-i18n-aria="remover" data-i18n-title="remover">✕</button>
+  </div>
+</template>
+
+<div id="toast" role="status"></div>
+</body>
+</html>
