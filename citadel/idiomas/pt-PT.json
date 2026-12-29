@@ -99,6 +99,7 @@
   "erro_manual_tipo": "tipo de entrada inválido",
   "erro_url_invalido": "endereço inválido (tem de começar por http:// ou https://)",
   "erro_comando_invalido": "comando inválido ({detalhe})",
+  "erro_comando_vazio": "o comando está vazio",
   "erro_config_tipo": "valor inválido em «{chave}»",
   "erro_config_idioma": "idioma não suportado: {valor}",
   "erro_config_porta": "a porta tem de ser um número entre 1024 e 65535",

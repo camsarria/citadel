@@ -99,6 +99,7 @@
   "erro_manual_tipo": "invalid entry type",
   "erro_url_invalido": "invalid address (must start with http:// or https://)",
   "erro_comando_invalido": "invalid command ({detalhe})",
+  "erro_comando_vazio": "the command is empty",
   "erro_config_tipo": "invalid value in “{chave}”",
   "erro_config_idioma": "unsupported language: {valor}",
   "erro_config_porta": "the port must be a number between 1024 and 65535",
