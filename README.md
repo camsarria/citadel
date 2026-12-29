@@ -12,13 +12,18 @@ Funciona com teclado e comando (setas + Enter), ao computador ou na TV.
 - Só usa a biblioteca padrão do Python 3.
 - Interface em português (PT-PT) e inglês.
 
-Estado: **0.1 — núcleo para Linux**.
+Estado: **0.2 — Linux (testado); Windows e macOS (não testados)**.
 
-> **Aviso de plataformas: a Citadel só foi testada em Linux.** Não existem
-> versões para Windows nem para macOS, e nenhum código foi testado nesses
-> sistemas. O suporte a Windows e os serviços de streaming (Amazon Luna,
-> GeForce NOW, Xbox Cloud Gaming) estão planeados para versões seguintes;
-> na interface, o streaming aparece como «em breve».
+> **Aviso de plataformas: as versões para Windows e macOS existem, mas NÃO
+> foram testadas.** A Citadel só foi usada e testada em Linux. O código e os
+> builds para Windows e macOS foram escritos e verificados apenas com
+> testes automáticos que *simulam* esses sistemas a partir de Linux, e
+> compilados por CI — ninguém os experimentou ainda num PC Windows ou num
+> Mac reais. Podem não detetar os seus jogos, não os lançar, ou nem
+> arrancar. Se os experimentar, conte-nos o que aconteceu.
+> Os serviços de streaming (Amazon Luna, GeForce NOW, Xbox Cloud Gaming)
+> estão planeados para versões seguintes; na interface, aparecem como
+> «em breve».
 
 ## Requisitos
 
@@ -32,6 +37,27 @@ Estado: **0.1 — núcleo para Linux**.
 Não há pacotes `pip` a instalar (ver `requirements.txt`).
 
 ## Instalar
+
+### AppImage (Linux, sem instalar)
+
+Descarregue `Citadel-x86_64.AppImage` da página
+[Releases](../../releases) do projeto e:
+
+```sh
+chmod +x Citadel-x86_64.AppImage
+./Citadel-x86_64.AppImage          # ou duplo clique no gestor de ficheiros
+```
+
+Arranca o servidor local e abre a interface no browser; o servidor fica a
+correr enquanto a AppImage estiver aberta (`Ctrl+C` no terminal, ou terminar
+o processo, para parar). Os dados ficam em `~/.local/share/citadel`, fora da
+AppImage — os mesmos da instalação normal. Aceita as mesmas opções
+(`--porta N`, `--dados DIR`, `--sem-browser`, `--versao`). Sem FUSE no
+sistema: `./Citadel-x86_64.AppImage --appimage-extract-and-run`. Para
+construir: `python -m PyInstaller --noconfirm --clean citadel.spec` e depois
+`./construir-appimage.sh` (resultado em `dist/Citadel-x86_64.AppImage`).
+
+### Instalação por utilizador
 
 ```sh
 ./instalar.sh
@@ -55,11 +81,76 @@ python3 -B citadel.py --servidor   # só o servidor, em primeiro plano
 
 Opções: `--porta N`, `--dados DIR`, `--sem-browser`, `--versao`.
 
+## Windows (não testado)
+
+> **Não testado.** Ver o aviso no início desta página.
+
+1. Descarregue o artefacto **`Citadel-Windows`** do build (GitHub Actions,
+   ou da página de lançamentos quando existir) e extraia o `.zip` para uma
+   pasta sua, por exemplo `%LOCALAPPDATA%\Programs\Citadel`.
+2. Execute `Citadel.exe`. A Citadel arranca o servidor local em fundo e abre
+   a interface no browser predefinido; não há janela própria.
+3. Para criar um atalho, clique com o botão direito em `Citadel.exe` →
+   *Mostrar mais opções* → *Criar atalho*.
+
+O build **não é assinado**: o Windows SmartScreen mostra «O Windows protegeu
+o seu PC». Para continuar: *Mais informações* → *Executar mesmo assim*. A
+assinatura de código está fora do âmbito deste projeto, por agora.
+
+Onde procura: Steam pelo registo (`HKCU\Software\Valve\Steam`) e em
+`Program Files (x86)\Steam`; Heroic em `%APPDATA%\heroic`; jogos GOG pelo
+registo (`HKLM\SOFTWARE\WOW6432Node\GOG.com\Games`, escrito pelo GOG
+Galaxy e pelos instaladores da GOG). O Lutris não existe em Windows. Os
+dados ficam em `%LOCALAPPDATA%\Citadel`. Para remover: apague a pasta do
+programa (e, se quiser, a dos dados).
+
+Construir a partir do código: `construir-windows.bat` (precisa de Python
+≥ 3.8; usa o PyInstaller e deixa o resultado em `dist\Citadel\`).
+
+## macOS (não testado)
+
+> **Não testado.** Ver o aviso no início desta página.
+
+1. Descarregue o artefacto **`Citadel-macOS`**, extraia-o e arraste a
+   `Citadel.app` para *Aplicações*.
+2. Abra a `Citadel.app`. A interface abre no browser predefinido.
+
+O build **não é assinado nem notarizado**: o Gatekeeper diz que a app «não
+pode ser aberta porque a Apple não consegue verificá-la». Para a abrir:
+clique com o botão direito (ou Control+clique) na app → *Abrir* → *Abrir*;
+em versões recentes do macOS pode ser preciso ir a *Definições do Sistema*
+→ *Privacidade e segurança* → *Abrir mesmo assim*. A assinatura de código
+está fora do âmbito deste projeto, por agora.
+
+Onde procura: Steam em `~/Library/Application Support/Steam`; Heroic em
+`~/Library/Application Support/heroic`; emuladores em `/Applications`
+(RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP) ou no Homebrew. O Lutris
+não existe em macOS. Os dados ficam em
+`~/Library/Application Support/Citadel`.
+
+Construir a partir do código: `./construir-mac.sh` (resultado em
+`dist/Citadel.app`).
+
+## Builds (CI)
+
+O workflow `.github/workflows/build.yml` corre em cada etiqueta `v*` (e à
+mão, em *Actions → build → Run workflow*): em Ubuntu, Windows e macOS corre
+a bateria de testes, compila com o PyInstaller (`citadel.spec`, uma pasta)
+e publica os artefactos `Citadel-Linux`, `Citadel-Windows` e
+`Citadel-macOS`; em Ubuntu gera também a AppImage (`construir-appimage.sh`),
+artefacto `Citadel-AppImage`. Um build verde no CI quer dizer que os testes automáticos
+passaram nesse sistema e que o executável foi gerado — **não** que alguém
+o tenha experimentado com jogos reais.
+
+Em Linux, a forma recomendada continua a ser `./instalar.sh`.
+
 ## Onde ficam os dados
 
 Tudo o que é seu fica **fora** da pasta do programa, em
-`$XDG_DATA_HOME/citadel` (normalmente `~/.local/share/citadel`), ou no
-diretório indicado em `CITADEL_DATA_DIR` / `--dados`:
+`$XDG_DATA_HOME/citadel` (normalmente `~/.local/share/citadel`) em Linux,
+`%LOCALAPPDATA%\Citadel` em Windows e
+`~/Library/Application Support/Citadel` em macOS, ou no diretório indicado
+em `CITADEL_DATA_DIR` / `--dados`:
 
 | Ficheiro | Conteúdo |
 |---|---|
@@ -117,6 +208,9 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 Os testes correm num `HOME` temporário vazio (nunca tocam nos seus dados).
+`tests/test_plataformas.py` testa as plataformas Windows e macOS com o
+sistema **simulado** (registo, ambiente e lançamento de processos
+falsificados) — prova a lógica, não o funcionamento num sistema real.
 O teste da interface usa um Chromium headless se existir; o da conversão de
 arte usa o ImageMagick se existir.
 
@@ -124,7 +218,7 @@ Estrutura:
 
 ```
 citadel.py              ponto de entrada (lançador + servidor)
-citadel/plataforma.py   ÚNICO módulo dependente do SO (Linux agora; Windows a seguir)
+citadel/plataforma.py   ÚNICO módulo dependente do SO (Linux, Windows, macOS)
 citadel/config.py       diretório de dados e definições
 citadel/bibliotecas.py  Steam, Heroic, Lutris, emuladores, manuais, catálogo
 citadel/arte.py         cache de capas (ImageMagick opcional)
@@ -133,6 +227,9 @@ citadel/dados.py        manuais, recentes, favoritos
 citadel/i18n.py         traduções; textos em citadel/idiomas/*.json
 citadel/servidor.py     servidor HTTP e API
 web/                    interface (HTML/CSS/JS, sem dependências)
+citadel.spec            PyInstaller (Windows, macOS, Linux)
+construir-windows.bat   build Windows · construir-mac.sh  build macOS
+.github/workflows/      CI: testes + builds nos três sistemas
 ```
 
 Para traduzir para outro idioma, copie `citadel/idiomas/en.json` para
@@ -161,9 +258,23 @@ installed Steam, Heroic (Epic/GOG/Amazon), Lutris and emulator games — native
 and Flatpak layouts — plus your own manual entries into one keyboard/gamepad
 friendly web page served on `127.0.0.1`, and launches each one the right way.
 No accounts, no cloud, no telemetry, no browser-history reading, Python
-standard library only. Install with `./instalar.sh` (per user, no root),
+standard library only. On Linux, the quickest way is the AppImage: download
+`Citadel-x86_64.AppImage` from the Releases page, `chmod +x
+Citadel-x86_64.AppImage` and run it (or double-click it) — it starts the
+local server and opens your browser, no installation needed, with data kept
+outside the AppImage. Or install with `./instalar.sh` (per user, no root),
 remove with `desinstalar.sh`. User data lives in `~/.local/share/citadel`
 (or `$CITADEL_DATA_DIR`). Switch the interface to English in Settings (⚙).
-Platform note: Citadel has only been tested on Linux; there are no
-Windows or macOS builds, and no code has been tested on those systems.
-Windows support and streaming services are planned for later versions.
+User data lives in `%LOCALAPPDATA%\Citadel` on Windows and in
+`~/Library/Application Support/Citadel` on macOS.
+
+**Platform warning: Windows and macOS versions exist but are UNTESTED.**
+Citadel has only been used and tested on Linux. The Windows and macOS code
+and builds (`Citadel-Windows`, `Citadel-macOS` artifacts from GitHub
+Actions) have only been checked by automated tests that *simulate* those
+systems from Linux, and built by CI — nobody has run them on a real Windows
+PC or Mac yet. They may fail to detect or launch your games, or fail to
+start at all. The builds are **unsigned**: Windows SmartScreen ("More info
+→ Run anyway") and macOS Gatekeeper (right-click → Open) will show
+warnings; code signing is out of scope for now. Streaming services are
+planned for later versions.
