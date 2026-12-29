@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds da Citadel para Linux (pasta + AppImage), Windows e macOS.
+# Os artefactos Windows e macOS NÃO estão testados em máquinas reais e
+# NÃO são assinados (SmartScreen / Gatekeeper avisam) — ver README.
+name: build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.artefacto }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artefacto: Citadel-Linux
+            caminho: dist/Citadel
+          - os: windows-latest
+            artefacto: Citadel-Windows
+            caminho: dist/Citadel
+          - os: macos-latest
+            artefacto: Citadel-macOS
+            caminho: dist/Citadel.app
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Testes
+        run: python -B -m unittest discover -s tests -v
+
+      - name: PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+          python -m PyInstaller --noconfirm --clean citadel.spec
+
+      - name: AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin desktop-file-utils
+          ./construir-appimage.sh
+
+      - name: Upload AppImage (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Citadel-AppImage
+          path: dist/Citadel-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Arquivar (macOS, preserva a .app)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/Citadel.app dist/Citadel-macOS.zip
+
+      - name: Upload (Linux/Windows)
+        if: runner.os != 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artefacto }}
+          path: ${{ matrix.caminho }}
+          if-no-files-found: error
+
+      - name: Upload (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artefacto }}
+          path: dist/Citadel-macOS.zip
+          if-no-files-found: error
