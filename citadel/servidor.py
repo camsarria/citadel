@@ -22,6 +22,7 @@ as entradas manuais executam comandos.
 """
 
 import json
+import signal
 import sys
 import threading
 import time
@@ -285,6 +286,10 @@ def criar_handler(app):
     return Handler
 
 
+def _sigterm(_sinal, _quadro):
+    raise KeyboardInterrupt
+
+
 def correr(dir_dados, porta=None):
     """Arranca o servidor em primeiro plano. Devolve o código de saída."""
     app = App(dir_dados, porta)
@@ -304,6 +309,9 @@ def correr(dir_dados, porta=None):
     threading.Thread(target=app.catalogo.ciclo, args=(app.parar,), daemon=True).start()
     app.log(app.t("servidor_a_ouvir", url=f"http://127.0.0.1:{app.porta}/",
                   dados=str(app.cfg.dir_dados)))
+    if threading.current_thread() is threading.main_thread():
+        # SIGTERM (fim de sessão, kill, AppImage) encerra como o Ctrl+C
+        signal.signal(signal.SIGTERM, _sigterm)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
