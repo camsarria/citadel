@@ -14,8 +14,15 @@ DEST=${CITADEL_PREFIX:-$DATA_HOME/citadel-app}
 APPS=$DATA_HOME/applications
 BIN=$HOME/.local/bin
 MARCA=".citadel-app"
+MANIFESTO=".citadel-manifesto"
+# ficheiros de topo que pertencem à instalação (D3: limpos antes de atualizar)
+TOPO="citadel.py LICENSE README.md requirements.txt desinstalar.sh"
 
 falha() { echo "Citadel: $*" >&2; exit 1; }
+# Escapes da especificação Desktop Entry: valor de texto (\ -> \\) e
+# argumento de Exec entre aspas (\ " ` $ escapados, % -> %%).
+desk_texto() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+desk_arg() { desk_texto "\"$(printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/%/%%/g')\""; }
 
 # --- dependências -----------------------------------------------------------
 PY=$(command -v python3 || true)
@@ -33,15 +40,24 @@ if [ -e "$DEST" ] && [ ! -f "$DEST/$MARCA" ]; then
   falha "$DEST existe e não é uma instalação da Citadel; nada foi alterado."
 fi
 mkdir -p "$DEST"
+DEST=$(CDPATH='' cd -- "$DEST" && pwd)
 echo "Citadel instalada por instalar.sh" > "$DEST/$MARCA"
+# D3: remove o que uma versão anterior instalou (manifesto) + os ficheiros de
+# topo conhecidos; só nomes simples dentro de $DEST, nunca nada alheio.
+{ [ -f "$DEST/$MANIFESTO" ] && cat "$DEST/$MANIFESTO"; echo $TOPO | tr ' ' '\n'; } |
+  while IFS= read -r f; do
+    case "$f" in ''|.|..|*/*|"$MARCA"|"$MANIFESTO") continue ;; esac
+    rm -f -- "$DEST/$f"
+  done
 rm -rf "$DEST/citadel" "$DEST/web"
 mkdir -p "$DEST/citadel/idiomas" "$DEST/web"
 install -m 0644 "$SRC/citadel/"*.py "$DEST/citadel/"
 install -m 0644 "$SRC/citadel/idiomas/"*.json "$DEST/citadel/idiomas/"
 install -m 0644 "$SRC/web/index.html" "$SRC/web/app.js" "$SRC/web/estilo.css" "$SRC/web/citadel.svg" "$DEST/web/"
 install -m 0755 "$SRC/citadel.py" "$DEST/citadel.py"
-install -m 0644 "$SRC/LICENSE" "$SRC/README.md" "$DEST/"
+install -m 0644 "$SRC/LICENSE" "$SRC/README.md" "$SRC/requirements.txt" "$DEST/"
 install -m 0755 "$SRC/desinstalar.sh" "$DEST/desinstalar.sh"
+echo $TOPO | tr ' ' '\n' > "$DEST/$MANIFESTO"
 
 # --- comando 'citadel' ------------------------------------------------------
 mkdir -p "$BIN"
@@ -68,8 +84,8 @@ GenericName[pt_PT]=Launcher de jogos
 Comment=Steam, Heroic, Lutris and emulators in one local library
 Comment[pt]=Steam, Heroic, Lutris e emuladores numa biblioteca local
 Comment[pt_PT]=Steam, Heroic, Lutris e emuladores numa biblioteca local
-Exec="$PY" -B "$DEST/citadel.py"
-Icon=$DEST/web/citadel.svg
+Exec=$(desk_arg "$PY") -B $(desk_arg "$DEST/citadel.py")
+Icon=$(desk_texto "$DEST/web/citadel.svg")
 Terminal=false
 Categories=Game;
 Keywords=games;launcher;steam;heroic;lutris;emulator;jogos;

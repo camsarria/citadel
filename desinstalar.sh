@@ -9,6 +9,11 @@ DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 DEST=${CITADEL_PREFIX:-$DATA_HOME/citadel-app}
 DADOS=${CITADEL_DATA_DIR:-$DATA_HOME/citadel}
 APAGAR_DADOS=0
+[ -d "$DEST" ] && DEST=$(CDPATH='' cd -- "$DEST" && pwd)
+# mesmo escape que instalar.sh usa no Exec do .desktop
+desk_texto() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+desk_arg() { desk_texto "\"$(printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/%/%%/g')\""; }
+DESK=$DATA_HOME/applications/citadel.desktop
 [ "${1:-}" = "--apagar-dados" ] && APAGAR_DADOS=1
 
 if [ -f "$DEST/.citadel-app" ]; then
@@ -21,12 +26,14 @@ if [ -f "$DEST/.citadel-app" ]; then
 else
   echo "Nada a remover em $DEST (não é uma instalação da Citadel)."
 fi
-if [ -f "$DATA_HOME/applications/citadel.desktop" ] && grep -q "citadel-app/citadel.py\|$DEST/citadel.py" "$DATA_HOME/applications/citadel.desktop"; then
-  rm -f "$DATA_HOME/applications/citadel.desktop"
-  echo "Removido: $DATA_HOME/applications/citadel.desktop"
+# D2: o menu só é removido se o Exec apontar para ESTA instalação
+if [ -f "$DESK" ] && grep '^Exec=' "$DESK" | grep -qF " $(desk_arg "$DEST/citadel.py")"; then
+  rm -f "$DESK"
+  echo "Removido: $DESK"
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
 fi
-if grep -q "citadel-app-launcher" "$HOME/.local/bin/citadel" 2>/dev/null; then
+if grep -q "citadel-app-launcher" "$HOME/.local/bin/citadel" 2>/dev/null &&
+   grep -qF "\"$DEST/citadel.py\"" "$HOME/.local/bin/citadel"; then
   rm -f "$HOME/.local/bin/citadel"
   echo "Removido: $HOME/.local/bin/citadel"
 fi
@@ -36,5 +43,7 @@ if [ "$APAGAR_DADOS" = 1 ]; then
     echo "Dados apagados: $DADOS"
   fi
 else
-  [ -d "$DADOS" ] && echo "Os seus dados ficaram em $DADOS (use --apagar-dados para os remover)."
+  if [ -d "$DADOS" ]; then
+    echo "Os seus dados ficaram em $DADOS (use --apagar-dados para os remover)."
+  fi
 fi
