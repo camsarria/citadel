@@ -6,3 +6,6 @@
 #   recomendada : xdg-utils (xdg-open) — lançar jogos do Heroic e abrir ligações web
 #   opcional    : imagemagick (magick ou convert) — capas otimizadas; sem ele a arte fica limitada
 #   opcionais   : Steam, Heroic, Lutris e emuladores — usados se estiverem instalados
+#
+# Só para gerar executáveis (Windows/macOS/Linux) com citadel.spec:
+#   pyinstaller — instalado pelos scripts construir-* e pelo CI; não é preciso para correr.
