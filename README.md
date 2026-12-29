@@ -12,9 +12,13 @@ Funciona com teclado e comando (setas + Enter), ao computador ou na TV.
 - Só usa a biblioteca padrão do Python 3.
 - Interface em português (PT-PT) e inglês.
 
-Estado: **0.1 — núcleo para Linux**. O suporte a Windows e aos serviços de
-streaming (Amazon Luna, GeForce NOW, Xbox Cloud Gaming) está planeado para
-versões seguintes; na interface aparecem como «em breve».
+Estado: **0.1 — núcleo para Linux**.
+
+> **Aviso de plataformas: a Citadel só foi testada em Linux.** Não existem
+> versões para Windows nem para macOS, e nenhum código foi testado nesses
+> sistemas. O suporte a Windows e os serviços de streaming (Amazon Luna,
+> GeForce NOW, Xbox Cloud Gaming) estão planeados para versões seguintes;
+> na interface, o streaming aparece como «em breve».
 
 ## Requisitos
 
@@ -160,4 +164,6 @@ No accounts, no cloud, no telemetry, no browser-history reading, Python
 standard library only. Install with `./instalar.sh` (per user, no root),
 remove with `desinstalar.sh`. User data lives in `~/.local/share/citadel`
 (or `$CITADEL_DATA_DIR`). Switch the interface to English in Settings (⚙).
+Platform note: Citadel has only been tested on Linux; there are no
+Windows or macOS builds, and no code has been tested on those systems.
 Windows support and streaming services are planned for later versions.
