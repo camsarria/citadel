@@ -28,6 +28,11 @@ sys.path.insert(0, str(RAIZ))
 
 from citadel import i18n  # noqa: E402
 
+# Estes testes usam layouts, scripts sh e o instalador de Linux; em Windows e
+# macOS (CI) são saltados — ver tests/test_plataformas.py.
+LINUX = sys.platform.startswith("linux")
+SO_LINUX = unittest.skipUnless(LINUX, "específico de Linux")
+
 JPEG_MINIMO = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + b"\x00" * 64 + b"\xff\xd9"
 
 
@@ -117,6 +122,7 @@ class Servidor:
 
 # ---------------------------------------------------------------------------
 
+@SO_LINUX
 class TesteArranqueLimpo(unittest.TestCase):
     """A app arranca num HOME vazio, a UI carrega e as Definições gravam
     no diretório de dados novo."""
@@ -240,6 +246,7 @@ class TesteArranqueLimpo(unittest.TestCase):
         self.assertEqual(s, 404)
 
 
+@SO_LINUX
 class TesteDetecao(unittest.TestCase):
     """Deteção de Steam/Heroic Flatpak, Lutris nativo e emuladores."""
 
@@ -370,6 +377,7 @@ class TesteDetecao(unittest.TestCase):
         self.assertIn("command", i18n.textos("en")["erro_comando_vazio"])
 
 
+@SO_LINUX
 @unittest.skipUnless(shutil.which("sh") and shutil.which("install"), "sem sh/install")
 class TesteInstalador(unittest.TestCase):
     """instalar.sh / desinstalar.sh num HOME temporário vazio (D1–D4)."""
@@ -495,6 +503,7 @@ class TesteEstrutura(unittest.TestCase):
         self.assertEqual(r, [{"title": "A", "url": "https://a.example/x", "platform": "P", "cover": None}])
 
 
+@SO_LINUX
 @unittest.skipUnless(shutil.which("magick") or shutil.which("convert"), "sem ImageMagick")
 class TesteArteComImageMagick(unittest.TestCase):
     """Com ImageMagick, a capa é reduzida e convertida para WebP na cache."""
@@ -517,6 +526,7 @@ class TesteArteComImageMagick(unittest.TestCase):
             amb.limpar()
 
 
+@SO_LINUX
 @unittest.skipUnless(shutil.which("chromium") or shutil.which("google-chrome"), "sem Chromium")
 class TesteUINoBrowser(unittest.TestCase):
     """Carrega a UI num Chromium headless (perfil temporário) e verifica que
