@@ -70,6 +70,17 @@ class Plataforma(ABC):
     def pastas_jogos_candidatas(self):
         """Pastas onde é sensato procurar ROMs/jogos soltos, por ordem."""
 
+    # -- ficheiros ----------------------------------------------------------
+    # (operações de ficheiros ficam aqui para que só esta camada use shutil)
+    def copiar_ficheiro(self, origem, destino):
+        shutil.copyfile(origem, destino)
+
+    def mover_ficheiro(self, origem, destino):
+        shutil.move(str(origem), str(destino))
+
+    def remover_pasta(self, pasta):
+        shutil.rmtree(pasta, ignore_errors=True)
+
     # -- programas e comandos ---------------------------------------------
     @abstractmethod
     def encontrar_programa(self, nome):
@@ -194,7 +205,8 @@ class PlataformaLinux(Plataforma):
         return shutil.which(nome)
 
     def dividir_comando(self, comando):
-        partes = shlex.split(str(comando))
+        # comments=False explícito ('#' é texto, não comentário; já é a omissão)
+        partes = shlex.split(str(comando), comments=False)
         return [os.path.expanduser(p) if p.startswith("~") else p for p in partes]
 
     def _flatpak_instalado(self, app_id):

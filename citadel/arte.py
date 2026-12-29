@@ -16,7 +16,6 @@ consegue pedir URLs arbitrários (sem SSRF).
 """
 
 import hashlib
-import shutil
 import tempfile
 import threading
 import time
@@ -100,7 +99,7 @@ class Arte:
                 p = Path(s)
                 if not p.is_file() or p.stat().st_size > MAX_BYTES:
                     return None
-                shutil.copyfile(p, origem)
+                self.plat.copiar_ficheiro(p, origem)
             # Segurança: só imagens reais (JPEG/PNG/GIF/WebP pela assinatura)
             # chegam ao ImageMagick — um catálogo malicioso não pode explorar
             # os codificadores com SVG/PostScript disfarçados de capa.
@@ -115,7 +114,7 @@ class Arte:
                     self.magick + [str(origem) + "[0]", "-resize", f"{LARGURA}x>",
                                    "-quality", "82", str(tmp_out)], timeout=30)
                 if cod == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 0:
-                    shutil.move(str(tmp_out), destino)
+                    self.plat.mover_ficheiro(tmp_out, destino)
                     return destino, "image/webp"
             # sem ImageMagick (ou se a conversão falhar): serve o original se for um formato web
             with open(origem, "rb") as fh:
@@ -124,7 +123,7 @@ class Arte:
                 return None
             mime, ext = t
             destino = self.dir / (chave + ext)
-            shutil.move(str(origem), destino)
+            self.plat.mover_ficheiro(origem, destino)
             return destino, mime
         finally:
-            shutil.rmtree(tmpdir, ignore_errors=True)
+            self.plat.remover_pasta(tmpdir)

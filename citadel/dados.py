@@ -41,10 +41,11 @@ class Dados:
                 raise ErroConfig("erro_url_invalido")
         elif tipo == "comando":
             try:
-                if not self.plat.dividir_comando(valor):
-                    raise ValueError("vazio")
+                argv = self.plat.dividir_comando(valor)
             except ValueError as exc:
                 raise ErroConfig("erro_comando_invalido", detalhe=str(exc))
+            if not argv or not argv[0]:
+                raise ErroConfig("erro_comando_vazio")
         else:
             raise ErroConfig("erro_manual_tipo")
         with self._lock:
