@@ -1,0 +1,8 @@
+# A Citadel usa apenas a biblioteca padrão do Python (>= 3.8).
+# Não há pacotes pip a instalar.
+#
+# Dependências de sistema:
+#   obrigatória : python3 (>= 3.8)
+#   recomendada : xdg-utils (xdg-open) — lançar jogos do Heroic e abrir ligações web
+#   opcional    : imagemagick (magick ou convert) — capas otimizadas; sem ele a arte fica limitada
+#   opcionais   : Steam, Heroic, Lutris e emuladores — usados se estiverem instalados
