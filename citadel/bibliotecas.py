@@ -198,7 +198,7 @@ def scan_lutris(cfg, plat):
     jogos = []
     for bd in bds_lutris(cfg, plat):
         try:
-            con = sqlite3.connect(f"file:{bd}?mode=ro", uri=True)
+            con = sqlite3.connect(plat.uri_sqlite_leitura(bd), uri=True)  # D6
         except sqlite3.Error:
             continue
         try:
@@ -219,6 +219,24 @@ def scan_lutris(cfg, plat):
                 capas=[banners_dir / f"{slug}.jpg", capas_dir / f"{slug}.jpg"] if slug else [],
                 extra={"runner": runner} if runner else None,
             ))
+    return jogos
+
+
+# ---------------------------------------------------------------------------
+# GOG Galaxy — só Windows (registo); nas outras plataformas fica vazia
+# ---------------------------------------------------------------------------
+
+def raizes_gog_galaxy(plat):
+    return _unicos([p for p in plat.candidatos_gog_galaxy() if p.is_dir()])
+
+
+def scan_gog_galaxy(cfg, plat):
+    jogos = []
+    raizes = raizes_gog_galaxy(plat)
+    cliente = raizes[0] if raizes else None
+    for j in plat.jogos_gog_galaxy():
+        jogos.append(_entrada(f"gog:{j['id']}", j["title"], "GOG", "gog",
+                              plat.acao_gog_galaxy(j, cliente)))
     return jogos
 
 
@@ -368,6 +386,7 @@ class Biblioteca:
             fontes.append(("heroic", lambda: scan_heroic(cfg, plat)))
         if cfg["lutris"]["ativo"]:
             fontes.append(("lutris", lambda: scan_lutris(cfg, plat)))
+        fontes.append(("gog_galaxy", lambda: scan_gog_galaxy(cfg, plat)))
         fontes += [
             ("emuladores", lambda: scan_emuladores(cfg, plat, pasta)),
             ("manual", lambda: scan_manual(cfg, plat, self.dados)),
@@ -377,6 +396,9 @@ class Biblioteca:
         for nome, fn in fontes:
             try:
                 for j in fn():
+                    # o mesmo jogo GOG visto pelo Heroic e pelo registo do Galaxy
+                    if j["id"].startswith("gog:") and "heroic:" + j["id"] in vistos:
+                        continue
                     if j["id"] not in vistos:
                         vistos.add(j["id"])
                         jogos.append(j)
@@ -398,6 +420,8 @@ class Biblioteca:
                        "detetado": [str(p) for p in raizes_heroic(cfg, plat)]},
             "lutris": {"ativo": cfg["lutris"]["ativo"], "contagem": contar("lutris"),
                        "detetado": [str(p) for p in bds_lutris(cfg, plat)]},
+            "gog_galaxy": {"ativo": True, "contagem": contar("gog"),
+                           "detetado": [str(p) for p in raizes_gog_galaxy(plat)]},
             "emuladores": {"contagem": contar("emuladores"),
                            "detetado": [{"name": e["name"], "platform": e["platform"],
                                          "rom_dir": e["rom_dir"], "origem": e["origem"],
