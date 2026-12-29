@@ -1,0 +1,3 @@
+# Scripts .bat do Windows precisam de CRLF; scripts sh de LF.
+*.bat text eol=crlf
+*.sh text eol=lf
