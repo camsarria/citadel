@@ -357,6 +357,85 @@ class TesteDetecao(unittest.TestCase):
         self.assertTrue(str(caminho).startswith(str(self.cfg.dir_dados / "cache" / "arte")))
 
 
+    def test_comando_cardinal_e_vazio(self):
+        # D5: '#' não é comentário — o comando não pode virar argv vazio
+        self.assertEqual(self.plat.dividir_comando("#jogo --x"), ["#jogo", "--x"])
+        self.assertEqual(self.plat.dividir_comando("wine a # b"), ["wine", "a", "#", "b"])
+        from citadel.config import ErroConfig
+        from citadel.dados import Dados
+        dados = Dados(self.cfg.dir_dados, self.plat)
+        with self.assertRaises(ErroConfig) as ctx:
+            dados.adicionar_manual("X", "comando", '""', "")
+        self.assertEqual(ctx.exception.chave, "erro_comando_vazio")
+        self.assertIn("command", i18n.textos("en")["erro_comando_vazio"])
+
+
+@unittest.skipUnless(shutil.which("sh") and shutil.which("install"), "sem sh/install")
+class TesteInstalador(unittest.TestCase):
+    """instalar.sh / desinstalar.sh num HOME temporário vazio (D1–D4)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="citadel-inst-"))
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.env = {"HOME": str(self.home), "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8"}
+        self.apps = self.home / ".local/share/applications"
+        self.desk = self.apps / "citadel.desktop"
+        self.lanc = self.home / ".local/bin/citadel"
+        self.omissao = self.home / ".local/share/citadel-app"
+        self.perso = self.tmp / "pasta com espaços" / "cit$ad"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def sh(self, script, prefixo=None):
+        env = dict(self.env)
+        if prefixo:
+            env["CITADEL_PREFIX"] = str(prefixo)
+        r = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def linha(self, chave):
+        for l in self.desk.read_text(encoding="utf-8").splitlines():
+            if l.startswith(chave + "="):
+                return l[len(chave) + 1:]
+        self.fail(chave)
+
+    def test_ciclo_duas_instalacoes(self):
+        # personalizada (com espaço e '$' no caminho)
+        self.sh(RAIZ / "instalar.sh", self.perso)
+        self.assertTrue((self.perso / "requirements.txt").is_file())  # D1
+        # D4: Icon é texto puro (sem aspas literais); Exec com o caminho citado
+        self.assertEqual(self.linha("Icon"), str(self.perso / "web/citadel.svg"))
+        self.assertIn(' "' + str(self.perso).replace("$", "\\\\$") + '/citadel.py"', self.linha("Exec"))
+        # D3: órfão de uma versão anterior sai; ficheiro alheio fica
+        man = self.perso / ".citadel-manifesto"
+        man.write_text(man.read_text() + "sync_tiles.py\n../fora\n")
+        (self.perso / "sync_tiles.py").write_text("velho")
+        (self.perso / "nota-do-utilizador.txt").write_text("meu")
+        (self.tmp / "pasta com espaços" / "fora").write_text("intocável")
+        self.sh(RAIZ / "instalar.sh", self.perso)
+        self.assertFalse((self.perso / "sync_tiles.py").exists())
+        self.assertTrue((self.perso / "nota-do-utilizador.txt").exists())
+        self.assertTrue((self.tmp / "pasta com espaços" / "fora").exists())
+        self.assertTrue((self.perso / "citadel.py").is_file())
+        # por omissão (passa a ser a dona do menu e do comando)
+        self.sh(RAIZ / "instalar.sh")
+        self.assertIn('/citadel-app/citadel.py"', self.linha("Exec"))
+        # D2: desinstalar a personalizada não toca no menu/comando da outra
+        self.sh(self.perso / "desinstalar.sh", self.perso)
+        self.assertFalse(self.perso.exists())
+        self.assertTrue(self.desk.is_file())
+        self.assertTrue(self.lanc.is_file())
+        # desinstalar a por omissão remove os dela
+        self.sh(self.omissao / "desinstalar.sh")
+        self.assertFalse(self.omissao.exists())
+        self.assertFalse(self.desk.exists())
+        self.assertFalse(self.lanc.exists())
+
+
 class TesteEstrutura(unittest.TestCase):
     def test_i18n_paridade_e_chaves_usadas(self):
         pt, en = i18n.textos("pt-PT"), i18n.textos("en")
@@ -374,9 +453,9 @@ class TesteEstrutura(unittest.TestCase):
         self.assertEqual(em_falta, [])
 
     def test_posix_so_na_camada_de_plataforma(self):
-        proibidos_mod = {"subprocess", "shlex", "winreg", "msvcrt"}
+        proibidos_mod = {"subprocess", "shlex", "shutil", "winreg", "msvcrt"}
         proibidos_attr = {("shutil", "which"), ("os", "startfile"), ("os", "getuid"),
-                          ("os", "setsid"), ("os", "fork")}
+                          ("os", "setsid"), ("os", "fork"), ("os", "system"), ("os", "popen")}
         for f in list((RAIZ / "citadel").glob("*.py")) + [RAIZ / "citadel.py"]:
             if f.name == "plataforma.py":
                 continue
@@ -384,9 +463,12 @@ class TesteEstrutura(unittest.TestCase):
             for n in ast.walk(arvore):
                 if isinstance(n, ast.Import):
                     for a in n.names:
-                        self.assertNotIn(a.name, proibidos_mod, f.name)
+                        self.assertNotIn(a.name.split(".")[0], proibidos_mod, f.name)
                 elif isinstance(n, ast.ImportFrom):
-                    self.assertNotIn(n.module, proibidos_mod, f.name)
+                    raiz_mod = (n.module or "").split(".")[0]
+                    self.assertNotIn(raiz_mod, proibidos_mod, f.name)
+                    for a in n.names:  # ex.: from os import system
+                        self.assertNotIn((raiz_mod, a.name), proibidos_attr, f.name)
                 elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
                     self.assertNotIn((n.value.id, n.attr), proibidos_attr, f.name)
                 elif isinstance(n, ast.Constant) and isinstance(n.value, str):
