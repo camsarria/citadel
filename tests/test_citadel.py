@@ -376,6 +376,147 @@ class TesteDetecao(unittest.TestCase):
         self.assertEqual(ctx.exception.chave, "erro_comando_vazio")
         self.assertIn("command", i18n.textos("en")["erro_comando_vazio"])
 
+    def test_biblioteca_usa_cache(self):
+        # /api/games usa a cache TTL da Biblioteca: pedidos repetidos dentro
+        # do TTL não voltam a varrer o disco
+        from unittest import mock
+        with mock.patch.object(self.bib, "_construir", wraps=self.bib._construir) as m:
+            self.bib.invalidar()
+            self.bib.jogos()
+            self.bib.jogos()
+            self.assertEqual(m.call_count, 1)
+
+
+class TesteEmuladoresColisao(unittest.TestCase):
+    """ROMs com o mesmo nome de ficheiro em subpastas diferentes não se
+    podem engolir uma à outra: ids únicos e estáveis, e a primeira fica
+    com o id simples de sempre (favoritos/recentes antigos)."""
+
+    def setUp(self):
+        self.amb = AmbienteLimpo()
+        self._env = dict(os.environ)
+        for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "CITADEL_DATA_DIR"):
+            os.environ.pop(k, None)
+        os.environ.update(self.amb.env())
+        exe(self.amb.bin / "meuemu")
+        roms = self.amb.home / "roms"
+        (roms / "JogoA").mkdir(parents=True)
+        (roms / "JogoB").mkdir(parents=True)
+        (roms / "JogoA" / "game.iso").write_bytes(b"a")
+        (roms / "JogoB" / "game.iso").write_bytes(b"b")
+        (roms / "solo.iso").write_bytes(b"c")
+        from citadel import plataforma
+        plataforma._instancia = None
+        self.plat = plataforma.obter_plataforma()
+        self.cfg = {"emuladores_predefinidos": False, "emuladores": [
+            {"name": "Meu", "platform": "Teste", "command": "meuemu {rom}",
+             "rom_dir": str(roms), "extensions": ["iso"]}]}
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._env)
+        from citadel import plataforma
+        plataforma._instancia = None
+        self.amb.limpar()
+
+    def test_roms_mesmo_nome_coexistem(self):
+        from citadel.bibliotecas import scan_emuladores
+        jogos = scan_emuladores(self.cfg, self.plat, self.amb.home)
+        self.assertEqual(len(jogos), 3)
+        ids = [j["id"] for j in jogos]
+        self.assertEqual(len(set(ids)), 3)
+        # sem colisão, o id é o de sempre
+        self.assertIn("emu:Teste:solo.iso", ids)
+        # na colisão, a primeira (ordem de leitura ordenada: JogoA) fica
+        # com o id simples; a segunda ganha sufixo estável
+        por_id = {j["id"]: j for j in jogos}
+        roms = self.amb.home / "roms"
+        self.assertEqual(por_id["emu:Teste:game.iso"]["_acao"].valor,
+                         ["meuemu", str(roms / "JogoA" / "game.iso")])
+        extra = [j for j in jogos if j["id"].startswith("emu:Teste:game.iso#")]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(extra[0]["_acao"].valor,
+                         ["meuemu", str(roms / "JogoB" / "game.iso")])
+        # determinismo: uma segunda leitura produz exactamente os mesmos ids
+        jogos2 = scan_emuladores(self.cfg, self.plat, self.amb.home)
+        self.assertEqual([j["id"] for j in jogos2], ids)
+
+
+class TesteValidarExtensoes(unittest.TestCase):
+    """`extensions` com tipo errado dá ErroConfig — não TypeError, nem é
+    aceite em silêncio."""
+
+    def _validar(self, exts):
+        from citadel.config import validar
+        return validar({"emuladores": [{"name": "X", "platform": "P",
+                                        "command": "emu {rom}",
+                                        "extensions": exts}]})
+
+    def test_extensions_numero(self):
+        from citadel.config import ErroConfig
+        with self.assertRaises(ErroConfig):
+            self._validar(5)
+
+    def test_extensions_dicionario(self):
+        from citadel.config import ErroConfig
+        with self.assertRaises(ErroConfig):
+            self._validar({"iso": True})
+
+    def test_extensions_elemento_nao_texto(self):
+        from citadel.config import ErroConfig
+        with self.assertRaises(ErroConfig):
+            self._validar(["iso", 5])
+
+    def test_extensions_validas(self):
+        r = self._validar(["ISO", ".bin", " "])
+        self.assertEqual(r["emuladores"][0]["extensions"], ["iso", "bin"])
+        r = self._validar("iso, bin")
+        self.assertEqual(r["emuladores"][0]["extensions"], ["iso", "bin"])
+
+    def test_erro_tipo_com_campo_nao_rebenta(self):
+        # regressão da causa-raiz: ErroConfig(..., chave=<campo>) rebentava
+        # em TypeError por colisão com o parâmetro do construtor
+        from citadel.config import ErroConfig, validar
+        with self.assertRaises(ErroConfig) as ctx:
+            validar({"steam": "não é um dict"})
+        self.assertEqual(ctx.exception.chave, "erro_config_tipo")
+        self.assertEqual(ctx.exception.kw.get("chave"), "steam")
+
+
+class TesteCatalogoCache(unittest.TestCase):
+    """Catalogo.atualizar() cumpre o "nunca lança", mesmo com a cache
+    corrompida por edição manual."""
+
+    URL = "https://127.0.0.1:1/catalogo.json"  # porta fechada: falha depressa
+
+    def _catalogo(self, pasta, cache):
+        from citadel.catalogo import Catalogo
+
+        class Cfg:
+            dir_cache = pasta
+
+            def __getitem__(self, chave):
+                return {"catalogo_url": TesteCatalogoCache.URL}[chave]
+
+        cat = Catalogo(Cfg())
+        if cache is not None:
+            (pasta / "catalogo.json").write_text(json.dumps(cache), encoding="utf-8")
+        return cat
+
+    def test_obtido_em_corrompido_nao_lanca(self):
+        with tempfile.TemporaryDirectory() as td:
+            cat = self._catalogo(Path(td), {"url": self.URL, "obtido_em": "ontem",
+                                            "tiles": []})
+            self.assertEqual(cat.atualizar(), 0)
+            self.assertIsNotNone(cat.ultimo_erro)
+
+    def test_cache_fresca_nao_descarrega(self):
+        with tempfile.TemporaryDirectory() as td:
+            cat = self._catalogo(Path(td), {"url": self.URL, "obtido_em": time.time(),
+                                            "tiles": [{"title": "A",
+                                                       "url": "https://a.example"}]})
+            self.assertEqual(cat.atualizar(), 1)
+
 
 @SO_LINUX
 @unittest.skipUnless(shutil.which("sh") and shutil.which("install"), "sem sh/install")
@@ -541,20 +682,23 @@ class TesteUINoBrowser(unittest.TestCase):
                     srv.post("/api/definicoes", {"definicoes": {"idioma": "en"}})
                 browser = shutil.which("chromium") or shutil.which("google-chrome")
                 r = subprocess.run(
-                    [browser, "--headless=new", "--disable-gpu", "--no-first-run",
+                    [browser, "--headless=new", "--disable-gpu", "--no-sandbox",
+                     "--disable-dev-shm-usage", "--no-first-run",
                      "--no-default-browser-check", f"--user-data-dir={amb.tmp / 'chromium'}",
                      "--enable-logging=stderr", "--v=0", "--virtual-time-budget=4000",
                      "--dump-dom", f"http://127.0.0.1:{srv.porta}/"],
                     capture_output=True, text=True, timeout=60,
                     env={"HOME": str(amb.home), "PATH": os.environ.get("PATH", "")})
                 dom = r.stdout
-                self.assertIn(esperado, dom, idioma)
+                self.assertIn(esperado, dom,
+                              f"{idioma} — texto ausente no DOM; stderr do browser: {r.stderr[-400:]}")
                 self.assertRegex(dom, r'id="contagem"[^>]*>0 (de|of) 0', idioma)
                 self.assertIn('class="chip activo"', dom)
                 if idioma == "en":
                     # ligação direta às Definições: o diálogo abre e é preenchido
                     r2 = subprocess.run(
-                        [browser, "--headless=new", "--disable-gpu", "--no-first-run",
+                        [browser, "--headless=new", "--disable-gpu", "--no-sandbox",
+                         "--disable-dev-shm-usage", "--no-first-run",
                          f"--user-data-dir={amb.tmp / 'chromium'}", "--enable-logging=stderr",
                          "--v=0", "--virtual-time-budget=4000", "--dump-dom",
                          f"http://127.0.0.1:{srv.porta}/#definicoes"],
