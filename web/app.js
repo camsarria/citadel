@@ -310,11 +310,27 @@ async function gravarDefinicoes(){
 function desenharStreaming(lista){
   const el = $("streaming-lista"); el.innerHTML = "";
   (lista || []).forEach(s => {
-    const d = document.createElement("div"); d.className = "servico"; d.setAttribute("aria-disabled", "true");
-    d.textContent = s.nome;
-    const sm = document.createElement("small"); sm.textContent = t("em_breve");
-    d.appendChild(sm); el.appendChild(d);
+    // botão a sério (focável, Enter/Espaço); o servidor só aceita ids do mapa fixo
+    const b = document.createElement("button"); b.type = "button"; b.className = "servico";
+    b.title = s.nome + " — " + t("streaming_abrir");
+    if (s.arte){
+      const img = document.createElement("img"); img.src = s.arte; img.alt = ""; img.loading = "lazy";
+      b.appendChild(img);
+    }
+    const nome = document.createElement("span"); nome.textContent = s.nome; b.appendChild(nome);
+    const sm = document.createElement("small"); sm.textContent = t("streaming_abrir"); b.appendChild(sm);
+    b.addEventListener("click", () => abrirStreaming(s));
+    el.appendChild(b);
   });
+}
+
+async function abrirStreaming(s){
+  toast(t("a_lancar", {titulo: s.nome}));
+  try{
+    const d = await api("/api/launch", {tipo: "streaming", id: s.id});
+    if (d.ok) toast(t("lancado", {titulo: s.nome}), "ok");
+    else toast(t("erro_prefixo") + " " + (d.error || ""), "erro");
+  }catch(e){ toast(t("erro_ligacao"), "erro"); }
 }
 
 /* ---------- teclado / comando ---------- */
