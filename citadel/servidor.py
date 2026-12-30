@@ -10,7 +10,7 @@ Rotas:
   GET  /api/arte?id=…         capa em cache de um jogo
   GET  /api/definicoes        definições + estado da deteção
   POST /api/definicoes        grava definições
-  POST /api/launch            {id}
+  POST /api/launch            {id} (jogo) ou {tipo: "streaming", id} (serviço)
   GET  /api/manual            entradas manuais
   POST /api/manual            {title, tipo: comando|web, valor, platform}
   POST /api/manual/remover    {id}
@@ -36,7 +36,7 @@ from .bibliotecas import Biblioteca
 from .catalogo import Catalogo
 from .config import Config, ErroConfig
 from .dados import Dados
-from .plataforma import obter_plataforma
+from .plataforma import Acao, obter_plataforma
 
 DIR_WEB = Path(__file__).resolve().parent.parent / "web"
 ESTATICOS = {
@@ -44,10 +44,21 @@ ESTATICOS = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/estilo.css": ("estilo.css", "text/css; charset=utf-8"),
     "/citadel.svg": ("citadel.svg", "image/svg+xml"),
+    "/streaming-luna.png": ("streaming-luna.png", "image/png"),
+    "/streaming-geforce-now.png": ("streaming-geforce-now.png", "image/png"),
+    "/streaming-xbox-cloud.png": ("streaming-xbox-cloud.png", "image/png"),
 }
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-SERVICOS_STREAMING = ("Amazon Luna", "GeForce NOW", "Xbox Cloud Gaming")
+# Serviços de streaming: mapa FIXO e fechado (whitelist). O pedido só escolhe
+# o id; a URL vem sempre daqui — o servidor nunca abre URLs vindas do browser.
+# Abrem no browser predefinido (como na box); a conta é a do browser.
+SERVICOS_STREAMING = (
+    {"id": "luna", "nome": "Amazon Luna", "url": "https://luna.amazon.com"},
+    {"id": "geforce-now", "nome": "GeForce NOW", "url": "https://play.geforcenow.com"},
+    {"id": "xbox-cloud", "nome": "Xbox Cloud Gaming", "url": "https://www.xbox.com/play"},
+)
+URL_STREAMING = {s["id"]: s["url"] for s in SERVICOS_STREAMING}
 MAX_CORPO = 256 * 1024
 
 
@@ -211,7 +222,8 @@ def criar_handler(app):
                     "porta_ativa": app.porta,
                     "catalogo_erro": app.catalogo.ultimo_erro,
                 },
-                "streaming": [{"nome": s, "estado": "em_breve"} for s in SERVICOS_STREAMING],
+                "streaming": [dict(s, estado="disponivel", arte=f"/streaming-{s['id']}.png")
+                              for s in SERVICOS_STREAMING],
                 "avisos": app.avisos(),
             }
 
@@ -265,10 +277,19 @@ def criar_handler(app):
             eid = d.get("id")
             if not eid:
                 return self._erro(400, "erro_falta_id")
+            if d.get("tipo") == "streaming":
+                # só ids do mapa fixo; a URL nunca vem do pedido
+                url = URL_STREAMING.get(eid) if isinstance(eid, str) else None
+                if url is None:
+                    return self._erro(404, "erro_servico_desconhecido")
+                nome = next(s["nome"] for s in SERVICOS_STREAMING if s["id"] == eid)
+                return self._executar(Acao.uri(url), nome)
             jogo = app.biblioteca.procurar(eid)
             if jogo is None:
                 return self._erro(404, "erro_jogo_nao_encontrado")
-            acao = jogo["_acao"]
+            return self._executar(jogo["_acao"], jogo["title"], eid)
+
+        def _executar(self, acao, titulo, eid=None):
             try:
                 app.plat.executar(acao)
             except FileNotFoundError as exc:
@@ -276,12 +297,13 @@ def criar_handler(app):
                     "erro_programa_nao_encontrado", programa=str(exc.filename or exc) or acao.descrever())})
             except OSError as exc:
                 return self._json({"ok": False, "error": app.t("erro_lancar", detalhe=str(exc))})
-            app.log(f"[launch] {jogo['title']} -> {acao.descrever()}")
-            try:
-                app.dados.registar_lancamento(eid)
-            except OSError:
-                pass
-            return self._json({"ok": True, "title": jogo["title"]})
+            app.log(f"[launch] {titulo} -> {acao.descrever()}")
+            if eid is not None:  # serviços de streaming não entram nos recentes
+                try:
+                    app.dados.registar_lancamento(eid)
+                except OSError:
+                    pass
+            return self._json({"ok": True, "title": titulo})
 
     return Handler
 

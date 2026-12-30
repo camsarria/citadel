@@ -202,6 +202,17 @@ class Plataforma(ABC):
 # Variáveis que o PyInstaller (bootloader) e o runtime da AppImage definem só
 # para a própria Citadel; não devem chegar aos jogos nem ao xdg-open.
 _VARS_APPIMAGE = ("APPIMAGE", "APPDIR", "ARGV0", "OWD")
+#: exportada pelo AppRun quando a AppImage traz ImageMagick (usr/lib/magick)
+VAR_MAGICK_EMBUTIDO = "CITADEL_MAGICK_DIR"
+_VARS_MAGICK = ("MAGICK_CONFIGURE_PATH", "MAGICK_CODER_MODULE_PATH", "MAGICK_FILTER_MODULE_PATH")
+
+
+def _sem_entradas_de(valor, raiz):
+    """Lista PATH-like (POSIX, separada por ':') sem as entradas dentro de `raiz`."""
+    raiz = raiz.rstrip("/")
+    partes = [p for p in valor.split(":")
+              if p and p != raiz and not p.startswith(raiz + "/")]
+    return ":".join(partes)
 
 
 def env_programas_externos(env=None, congelado=None):
@@ -209,6 +220,9 @@ def env_programas_externos(env=None, congelado=None):
     PyInstaller repõe o LD_LIBRARY_PATH original (LD_LIBRARY_PATH_ORIG) — senão
     as bibliotecas embutidas sobrepõem-se às do sistema no Steam, no Heroic,
     no xdg-open... — e retira as variáveis do runtime da AppImage.
+    Se a AppImage trouxer ImageMagick, retira também o PATH, o
+    LD_LIBRARY_PATH e as MAGICK_* que o AppRun lhe apontou (o próprio
+    `magick` embutido é um wrapper que não depende delas).
     Fora do PyInstaller devolve None (herda o ambiente sem alterações)."""
     if congelado is None:
         congelado = bool(getattr(sys, "frozen", False))
@@ -223,6 +237,18 @@ def env_programas_externos(env=None, congelado=None):
             novo[var] = orig
     for var in _VARS_APPIMAGE:
         novo.pop(var, None)
+    magick = novo.pop(VAR_MAGICK_EMBUTIDO, None)
+    if magick:
+        for var in ("PATH", "LD_LIBRARY_PATH"):
+            if var in novo:
+                limpo = _sem_entradas_de(novo[var], magick)
+                if limpo or var == "PATH":
+                    novo[var] = limpo
+                else:
+                    del novo[var]
+        for var in _VARS_MAGICK:
+            if _sem_entradas_de(novo.get(var, ""), magick) == "":
+                novo.pop(var, None)
     return novo
 
 
@@ -298,10 +324,12 @@ class _PlataformaPOSIX(Plataforma):
         return r.returncode
 
     def imagemagick(self):
-        if self.encontrar_programa("magick"):
-            return ["magick"]
-        if self.encontrar_programa("convert"):  # ImageMagick 6
-            return ["convert"]
+        # caminho absoluto: o ambiente dos utilitários (env_programas_externos)
+        # pode já não ter no PATH a pasta do ImageMagick embutido na AppImage
+        for nome in ("magick", "convert"):  # convert = ImageMagick 6
+            caminho = self.encontrar_programa(nome)
+            if caminho:
+                return [caminho]
         return None
 
 
