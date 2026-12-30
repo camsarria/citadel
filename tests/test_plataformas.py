@@ -505,7 +505,7 @@ class TesteFumoNoSistemaAtual(unittest.TestCase):
             self.assertIsNotNone(dados, (tmp / "srv.txt").read_text(errors="replace"))
             esperado = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
             self.assertEqual(dados["sistema"]["plataforma"], esperado)
-            self.assertEqual(dados["sistema"]["versao"], "0.2.0")
+            self.assertEqual(dados["sistema"]["versao"], "0.2.1")
             self.assertTrue(dados["sistema"]["dir_dados"].startswith(str(tmp)), dados["sistema"])
             self.assertEqual(dados["estado"]["erros"], {})
         finally:
