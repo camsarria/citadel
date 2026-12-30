@@ -47,9 +47,12 @@ IDIOMAS = ("pt-PT", "en")
 class ErroConfig(ValueError):
     """Valor de configuração inválido; `chave` é a chave de i18n do erro."""
 
-    def __init__(self, chave, **kw):
-        super().__init__(chave)
-        self.chave = chave
+    def __init__(self, chave_erro, **kw):
+        # o parâmetro não se pode chamar `chave`: os pontos de chamada passam
+        # `chave=<campo>` como detalhe para a mensagem («valor inválido em
+        # «{chave}»») e isso colidia com o parâmetro, rebentando em TypeError
+        super().__init__(chave_erro)
+        self.chave = chave_erro
         self.kw = kw
 
 
@@ -137,12 +140,15 @@ def validar(cfg):
         exts = emu.get("extensions", [])
         if isinstance(exts, str):
             exts = exts.replace(",", " ").split()
+        if (not isinstance(exts, (list, tuple))
+                or any(not isinstance(e, str) for e in exts)):
+            raise ErroConfig("erro_config_tipo", chave="extensions")
         limpos.append({
             "name": nome,
             "platform": str(emu.get("platform", "")).strip() or nome,
             "command": comando,
             "rom_dir": str(emu.get("rom_dir", "")).strip(),
-            "extensions": [str(e).strip().lower().lstrip(".") for e in exts if str(e).strip()],
+            "extensions": [e.strip().lower().lstrip(".") for e in exts if e.strip()],
         })
     out["emuladores"] = limpos
 
@@ -212,13 +218,17 @@ class Config:
         for c in cands:
             if c.is_dir():
                 return c
-        return cands[0]
+        # nenhuma candidata existe (ou a plataforma não deu nenhuma):
+        # devolve a primeira candidata, ou ~/Games como último recurso
+        return cands[0] if cands else Path(os.path.expanduser("~/Games"))
 
 
 def escrever_json(caminho, dados):
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    tmp = caminho.with_name(caminho.name + ".tmp")
+    # nome temporário com o pid: duas instâncias sobre o mesmo diretório de
+    # dados não colidem no ficheiro temporário (a escrita continua atómica)
+    tmp = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(dados, fh, ensure_ascii=False, indent=2)
     os.replace(tmp, caminho)

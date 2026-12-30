@@ -180,7 +180,7 @@ def criar_handler(app):
                                    "idiomas": i18n.disponiveis()})
             if rota == "/api/games":
                 fav = set(app.dados.favoritos())
-                jogos = [_publico(j, fav) for j in app.biblioteca.jogos(forcar=True)]
+                jogos = [_publico(j, fav) for j in app.biblioteca.jogos()]
                 ids = {j["id"] for j in jogos}
                 recentes = [r["id"] for r in app.dados.recentes() if r["id"] in ids]
                 return self._json({"ok": True, "count": len(jogos), "games": jogos,

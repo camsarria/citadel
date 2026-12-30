@@ -77,9 +77,18 @@ class Catalogo:
             return 0
         with self._lock:
             cache = ler_json(self.ficheiro, {})
+            # uma cache editada/corrompida não pode rebentar o método (a
+            # promessa é "nunca lança"): um `obtido_em` ilegível conta como
+            # expirado e tenta-se descarregar outra vez
+            try:
+                obtido_em = float(cache.get("obtido_em", 0)) if isinstance(cache, dict) else 0.0
+            except (TypeError, ValueError):
+                obtido_em = 0.0
+                self.ultimo_erro = "cache do catálogo com 'obtido_em' inválido"
             if (not forcar and isinstance(cache, dict) and cache.get("url") == url
-                    and time.time() - float(cache.get("obtido_em", 0)) < TTL):
-                return len(cache.get("tiles", []))
+                    and time.time() - obtido_em < TTL):
+                tiles = cache.get("tiles", [])
+                return len(tiles) if isinstance(tiles, list) else 0
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
                                                            "Accept": "application/json"})

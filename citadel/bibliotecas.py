@@ -12,6 +12,7 @@ Cada entrada é um dict com:
   _capas                       — lista de fontes de arte: caminhos locais ou URLs (interno)
 """
 
+import hashlib
 import os
 import re
 import sqlite3
@@ -290,7 +291,7 @@ def _roms(pasta, exts):
 
 def scan_emuladores(cfg, plat, pasta_jogos):
     from .plataforma import Acao
-    jogos = []
+    encontrados = []  # (emu, rom, pasta, modelo de comando)
     for emu in emuladores_ativos(cfg, plat, pasta_jogos):
         pasta = _expandir(emu["rom_dir"])
         exts = set(emu.get("extensions") or [])
@@ -299,12 +300,38 @@ def scan_emuladores(cfg, plat, pasta_jogos):
         except ValueError:
             continue
         for rom in _roms(pasta, exts):
-            argv = [t.replace("{rom}", str(rom)) for t in modelo]
-            titulo = rom.stem.replace("_", " ").strip() or rom.name
-            jogos.append(_entrada(
-                f"emu:{emu['platform']}:{rom.name}", titulo, emu["platform"], "emuladores",
-                Acao.argv(argv), extra={"emulator": emu["name"]},
-            ))
+            encontrados.append((emu, rom, pasta, modelo))
+    # O id é `emu:<plataforma>:<nome do ficheiro>` enquanto esse nome for
+    # único na plataforma. Havendo colisão (o mesmo nome noutra subpasta —
+    # ex.: conjuntos multi-disco), a primeira ROM encontrada fica com o id
+    # simples (é para ela que apontam os favoritos/recentes já gravados) e
+    # as seguintes ganham um sufixo estável derivado do caminho relativo.
+    contagem = {}
+    for emu, rom, _pasta, _modelo in encontrados:
+        base = f"emu:{emu['platform']}:{rom.name}"
+        contagem[base] = contagem.get(base, 0) + 1
+    vistos = {}
+    jogos = []
+    for emu, rom, pasta, modelo in encontrados:
+        base = f"emu:{emu['platform']}:{rom.name}"
+        eid = base
+        if contagem[base] > 1:
+            n = vistos.get(base, 0)
+            vistos[base] = n + 1
+            if n:
+                try:
+                    rel = rom.relative_to(pasta).as_posix()
+                except ValueError:
+                    rel = str(rom)
+                sufixo = hashlib.sha1(
+                    f"{emu['name']}\n{rel}".encode("utf-8")).hexdigest()[:8]
+                eid = f"{base}#{sufixo}"
+        argv = [t.replace("{rom}", str(rom)) for t in modelo]
+        titulo = rom.stem.replace("_", " ").strip() or rom.name
+        jogos.append(_entrada(
+            eid, titulo, emu["platform"], "emuladores",
+            Acao.argv(argv), extra={"emulator": emu["name"]},
+        ))
     return jogos
 
 
