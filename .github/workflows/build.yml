@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # write: o passo final anexa os executáveis à release quando há uma tag v*
+  contents: write
 
 jobs:
   build:
@@ -23,12 +24,15 @@ jobs:
           - os: ubuntu-latest
             artefacto: Citadel-Linux
             caminho: dist/Citadel
+            ficheiro_release: dist/Citadel-x86_64.AppImage
           - os: windows-latest
             artefacto: Citadel-Windows
             caminho: dist/Citadel
+            ficheiro_release: dist/Citadel-Windows.zip
           - os: macos-latest
             artefacto: Citadel-macOS
             caminho: dist/Citadel.app
+            ficheiro_release: dist/Citadel-macOS.zip
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -69,6 +73,10 @@ jobs:
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/Citadel.app dist/Citadel-macOS.zip
 
+      - name: Arquivar (Windows, pasta do PyInstaller em zip)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        run: Compress-Archive -Path dist/Citadel -DestinationPath dist/Citadel-Windows.zip
+
       - name: Upload (Linux/Windows)
         if: runner.os != 'macOS'
         uses: actions/upload-artifact@v4
@@ -84,3 +92,12 @@ jobs:
           name: ${{ matrix.artefacto }}
           path: dist/Citadel-macOS.zip
           if-no-files-found: error
+
+      # Só em tags v*: anexa o executável desta plataforma à release da tag
+      # (os upload-artifact acima continuam a servir os workflow_dispatch).
+      # Sem isto a release fica sem Windows/macOS — foi o que aconteceu na v0.2.0.
+      - name: Anexar à release (só tags)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.ficheiro_release }}
