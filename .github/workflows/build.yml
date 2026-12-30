@@ -56,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y librsvg2-bin desktop-file-utils
+          sudo apt-get install -y librsvg2-bin desktop-file-utils imagemagick
           # via bash: não depende do bit de execução no git (uploads pela
           # interface web do GitHub gravam os ficheiros como 100644)
           bash construir-appimage.sh
