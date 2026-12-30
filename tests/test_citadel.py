@@ -36,6 +36,13 @@ SO_LINUX = unittest.skipUnless(LINUX, "específico de Linux")
 JPEG_MINIMO = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + b"\x00" * 64 + b"\xff\xd9"
 
 
+STREAMING = [
+    ("luna", "https://luna.amazon.com", "disponivel"),
+    ("geforce-now", "https://play.geforcenow.com", "disponivel"),
+    ("xbox-cloud", "https://www.xbox.com/play", "disponivel"),
+]
+
+
 def porta_livre():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -151,7 +158,12 @@ class TesteArranqueLimpo(unittest.TestCase):
         self.assertEqual(s, 200)
         self.assertEqual(d["sistema"]["dir_dados"], str(self.dados))
         self.assertIsNone(d["sistema"]["imagemagick"])
-        self.assertEqual([x["estado"] for x in d["streaming"]], ["em_breve"] * 3)
+        # streaming ligado: mapa fixo, todos disponíveis, cada um com arte servida localmente
+        self.assertEqual([(x["id"], x["url"], x["estado"]) for x in d["streaming"]], STREAMING)
+        for x in d["streaming"]:
+            s, corpo, h = self.srv.pedido("GET", x["arte"], bruto=True)
+            self.assertEqual((s, h["Content-Type"]), (200, "image/png"), x["arte"])
+            self.assertTrue(corpo.startswith(b"\x89PNG"), x["arte"])
         log = self.srv.log.read_text()
         self.assertNotIn("Traceback", log)
 
@@ -247,6 +259,116 @@ class TesteArranqueLimpo(unittest.TestCase):
 
 
 @SO_LINUX
+class TesteStreaming(unittest.TestCase):
+    """Serviços de streaming: whitelist fixa, abertos com o abridor de URIs."""
+
+    def setUp(self):
+        from unittest import mock
+        from http.server import ThreadingHTTPServer
+        from citadel import servidor
+        self.mock = mock
+        self.tmp = Path(tempfile.mkdtemp(prefix="citadel-streaming-"))
+        self.app = servidor.App(self.tmp / "dados", porta=porta_livre())
+        self.app.log = lambda msg: None  # sem ruído do servidor na saída dos testes
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.app.porta), servidor.criar_handler(self.app))
+        self.httpd.daemon_threads = True
+        import threading
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lancar(self, corpo):
+        porta = self.app.porta
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{porta}/api/launch", data=json.dumps(corpo).encode(), method="POST",
+            headers={"Host": f"127.0.0.1:{porta}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read())
+
+    def test_payload_streaming(self):
+        porta = self.app.porta
+        req = urllib.request.Request(f"http://127.0.0.1:{porta}/api/definicoes",
+                                     headers={"Host": f"127.0.0.1:{porta}"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            d = json.loads(r.read())
+        self.assertEqual([(x["id"], x["url"], x["estado"]) for x in d["streaming"]], STREAMING)
+        self.assertEqual([x["nome"] for x in d["streaming"]],
+                         ["Amazon Luna", "GeForce NOW", "Xbox Cloud Gaming"])
+
+    def test_lancar_servico_abre_url_exata(self):
+        from citadel.plataforma import Acao
+        with self.mock.patch.object(self.app.plat, "executar") as executar:
+            for sid, url, _ in STREAMING:
+                s, d = self.lancar({"tipo": "streaming", "id": sid})
+                self.assertEqual((s, d["ok"]), (200, True), d)
+                acao = executar.call_args.args[0]
+                self.assertIsInstance(acao, Acao)
+                self.assertEqual((acao.tipo, acao.valor), ("uri", url))
+            self.assertEqual(executar.call_count, 3)
+        # streaming não entra nos recentes
+        self.assertEqual(self.app.dados.recentes(), [])
+
+    @SO_LINUX
+    def test_lancar_servico_chama_xdg_open(self):
+        # até ao argv: _argv_uri -> [xdg-open, URL], sem shell
+        from citadel import plataforma
+        with self.mock.patch.object(self.app.plat, "encontrar_programa",
+                                    side_effect=lambda n: "/usr/bin/xdg-open" if n == "xdg-open" else None), \
+                self.mock.patch.object(plataforma.subprocess, "Popen") as popen:
+            for sid, url, _ in STREAMING:
+                s, d = self.lancar({"tipo": "streaming", "id": sid})
+                self.assertEqual(s, 200, d)
+                self.assertEqual(popen.call_args.args[0], ["/usr/bin/xdg-open", url])
+                self.assertFalse(popen.call_args.kwargs["shell"])
+
+    def test_id_desconhecido_falha(self):
+        with self.mock.patch.object(self.app.plat, "executar") as executar:
+            for corpo in ({"tipo": "streaming", "id": "inventado"},
+                          {"tipo": "streaming", "id": "https://evil.example/"},
+                          {"tipo": "streaming", "id": ["luna"]},
+                          {"tipo": "streaming", "id": "LUNA"}):
+                s, d = self.lancar(corpo)
+                self.assertEqual((s, d["ok"]), (404, False), corpo)
+            s, d = self.lancar({"tipo": "streaming"})
+            self.assertEqual(s, 400)
+            executar.assert_not_called()
+        # um campo "url" no pedido é ignorado: abre sempre a URL do mapa
+        with self.mock.patch.object(self.app.plat, "executar") as executar:
+            s, d = self.lancar({"tipo": "streaming", "id": "luna", "url": "https://evil.example/"})
+            self.assertEqual(s, 200)
+            self.assertEqual(executar.call_args.args[0].valor, "https://luna.amazon.com")
+
+    @SO_LINUX
+    def test_ponta_a_ponta_com_xdg_open_falso(self):
+        # servidor real (processo à parte) + xdg-open falso no PATH que regista os argumentos
+        amb = AmbienteLimpo()
+        registo = amb.tmp / "xdg-open.args"
+        exe(amb.bin / "xdg-open", f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{registo}"\n')
+        srv = Servidor(amb)
+        try:
+            for sid, _, _ in STREAMING:
+                s, d = srv.post("/api/launch", {"tipo": "streaming", "id": sid})
+                self.assertEqual((s, d["ok"]), (200, True), d)
+            s, d = srv.post("/api/launch", {"tipo": "streaming", "id": "inventado"})
+            self.assertEqual(s, 404)
+            for _ in range(50):
+                if registo.is_file() and len(registo.read_text().splitlines()) >= 3:
+                    break
+                time.sleep(0.1)
+            time.sleep(0.2)
+            self.assertEqual(registo.read_text().splitlines(), [u for _, u, _ in STREAMING])
+        finally:
+            srv.parar()
+            amb.limpar()
+
+
 class TesteDetecao(unittest.TestCase):
     """Deteção de Steam/Heroic Flatpak, Lutris nativo e emuladores."""
 
@@ -595,7 +717,8 @@ class TesteEstrutura(unittest.TestCase):
         self.assertEqual(set(pt), set(en))
         usadas = set()
         import re
-        for f in list((RAIZ / "web").glob("*")) + list((RAIZ / "citadel").glob("*.py")) + [RAIZ / "citadel.py"]:
+        textos_web = [f for f in (RAIZ / "web").glob("*") if f.suffix != ".png"]  # arte é binária
+        for f in textos_web + list((RAIZ / "citadel").glob("*.py")) + [RAIZ / "citadel.py"]:
             txt = f.read_text(encoding="utf-8")
             usadas |= set(re.findall(r'data-i18n(?:-ph|-aria|-title)?="([a-z_]+)"', txt))
             usadas |= set(re.findall(r'\bt\("([a-z_]+)"', txt))

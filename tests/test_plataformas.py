@@ -431,6 +431,23 @@ class TesteExecutavelCongelado(unittest.TestCase):
             dict(base, LD_LIBRARY_PATH_ORIG="/opt/lib"), congelado=True)
         self.assertEqual(env, {"PATH": "/usr/bin", "LD_LIBRARY_PATH": "/opt/lib"})
 
+    def test_env_sem_imagemagick_embutido(self):
+        # AppImage com ImageMagick (usr/lib/magick): o AppRun pôs a pasta no
+        # PATH/LD_LIBRARY_PATH/MAGICK_*; os programas externos não a herdam.
+        m = "/tmp/.mount_x/usr/lib/magick"
+        base = {"PATH": f"{m}/bin:/usr/bin:/bin", "LD_LIBRARY_PATH": "/tmp/_MEI/_internal",
+                "LD_LIBRARY_PATH_ORIG": f"{m}/lib", "APPDIR": "/tmp/.mount_x",
+                "CITADEL_MAGICK_DIR": m, "MAGICK_CONFIGURE_PATH": f"{m}/etc",
+                "MAGICK_CODER_MODULE_PATH": f"{m}/modules/coders", "MAGICK_FILTER_MODULE_PATH": f"{m}/x"}
+        env = plataforma.env_programas_externos(base, congelado=True)
+        self.assertEqual(env, {"PATH": "/usr/bin:/bin"})
+        # o LD_LIBRARY_PATH do utilizador (depois da pasta embutida) sobrevive
+        env = plataforma.env_programas_externos(
+            dict(base, LD_LIBRARY_PATH_ORIG=f"{m}/lib:/opt/lib", MAGICK_CONFIGURE_PATH="/etc/meu"),
+            congelado=True)
+        self.assertEqual(env, {"PATH": "/usr/bin:/bin", "LD_LIBRARY_PATH": "/opt/lib",
+                               "MAGICK_CONFIGURE_PATH": "/etc/meu"})
+
     def test_appimage_servidor_no_proprio_processo(self):
         spec = importlib.util.spec_from_file_location("citadel_entrada2", RAIZ / "citadel.py")
         mod = importlib.util.module_from_spec(spec)
@@ -505,7 +522,7 @@ class TesteFumoNoSistemaAtual(unittest.TestCase):
             self.assertIsNotNone(dados, (tmp / "srv.txt").read_text(errors="replace"))
             esperado = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
             self.assertEqual(dados["sistema"]["plataforma"], esperado)
-            self.assertEqual(dados["sistema"]["versao"], "0.2.1")
+            self.assertEqual(dados["sistema"]["versao"], "0.2.2")
             self.assertTrue(dados["sistema"]["dir_dados"].startswith(str(tmp)), dados["sistema"])
             self.assertEqual(dados["estado"]["erros"], {})
         finally:
