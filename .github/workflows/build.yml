@@ -53,7 +53,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin desktop-file-utils
-          ./construir-appimage.sh
+          # via bash: não depende do bit de execução no git (uploads pela
+          # interface web do GitHub gravam os ficheiros como 100644)
+          bash construir-appimage.sh
 
       - name: Upload AppImage (Linux)
         if: runner.os == 'Linux'
