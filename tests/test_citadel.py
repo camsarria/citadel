@@ -398,7 +398,11 @@ class TesteEmuladoresColisao(unittest.TestCase):
         for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "CITADEL_DATA_DIR"):
             os.environ.pop(k, None)
         os.environ.update(self.amb.env())
-        exe(self.amb.bin / "meuemu")
+        # Em Windows, um ficheiro sem extensão não é um programa executável
+        # (resolução por PATHEXT): o emulador falso tem de se chamar
+        # meuemu.exe, como um emulador real. O comando configurado continua
+        # a ser o nome simples "meuemu", resolvido pelo PATHEXT.
+        exe(self.amb.bin / ("meuemu.exe" if sys.platform == "win32" else "meuemu"))
         roms = self.amb.home / "roms"
         (roms / "JogoA").mkdir(parents=True)
         (roms / "JogoB").mkdir(parents=True)
