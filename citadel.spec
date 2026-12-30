@@ -82,7 +82,7 @@ if sys.platform == 'darwin':
         icon=None,
         bundle_identifier='org.citadel.launcher',
         info_plist={
-            'CFBundleShortVersionString': '0.2.0',
+            'CFBundleShortVersionString': '0.2.2',
             'NSHighResolutionCapable': True,
         },
     )

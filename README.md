@@ -8,6 +8,8 @@ Funciona com teclado e comando (setas + Enter), ao computador ou na TV.
 *English summary below.*
 
 - Sem contas, sem nuvem, sem telemetria. O servidor escuta só em `127.0.0.1`.
+  (Os serviços de streaming abrem no seu browser, com a conta que lá tiver —
+  ver [Streaming](#streaming).)
 - Não lê o histórico do seu browser nem guarda palavras-passe ou sessões.
 - Só usa a biblioteca padrão do Python 3.
 - Interface em português (PT-PT) e inglês.
@@ -21,9 +23,6 @@ Estado: **0.2 — Linux (testado); Windows e macOS (não testados)**.
 > compilados por CI — ninguém os experimentou ainda num PC Windows ou num
 > Mac reais. Podem não detetar os seus jogos, não os lançar, ou nem
 > arrancar. Se os experimentar, conte-nos o que aconteceu.
-> Os serviços de streaming (Amazon Luna, GeForce NOW, Xbox Cloud Gaming)
-> estão planeados para versões seguintes; na interface, aparecem como
-> «em breve».
 
 ## Requisitos
 
@@ -31,7 +30,7 @@ Estado: **0.2 — Linux (testado); Windows e macOS (não testados)**.
 |---|---|
 | Obrigatório | Python ≥ 3.8 |
 | Recomendado | `xdg-utils` (`xdg-open`) — lançar jogos do Heroic e abrir ligações web |
-| Opcional | ImageMagick (`magick` ou `convert`) — capas reduzidas e convertidas para WebP. Sem ele a Citadel funciona, mas avisa que a arte fica limitada |
+| Opcional | ImageMagick (`magick` ou `convert`) — capas reduzidas e convertidas para WebP. Sem ele a Citadel funciona, mas avisa que a arte fica limitada. **Na AppImage já vem incluído** (ver abaixo); na instalação por utilizador (`instalar.sh`), no Windows e no macOS é uma dependência externa opcional que tem de instalar à parte |
 | Opcional | Steam, Heroic, Lutris, emuladores — usados se estiverem instalados |
 
 Não há pacotes `pip` a instalar (ver `requirements.txt`).
@@ -56,6 +55,41 @@ AppImage — os mesmos da instalação normal. Aceita as mesmas opções
 sistema: `./Citadel-x86_64.AppImage --appimage-extract-and-run`. Para
 construir: `python -m PyInstaller --noconfirm --clean citadel.spec` e depois
 `./construir-appimage.sh` (resultado em `dist/Citadel-x86_64.AppImage`).
+
+**ImageMagick incluído na AppImage.** A AppImage traz o seu próprio
+ImageMagick (em `usr/lib/magick/`, com as bibliotecas de que depende e o
+seu próprio glibc/loader), por isso as capas são processadas mesmo num
+Linux sem ImageMagick instalado; se o sistema tiver um, a AppImage usa na
+mesma o seu. Isto é **só para a AppImage**: no **Windows e no macOS o
+ImageMagick NÃO vem incluído** — continua a ser uma dependência externa
+opcional (instale-o à parte, por exemplo do site oficial no Windows ou com
+`brew install imagemagick` no macOS; sem ele a arte fica limitada). Ao
+construir a AppImage, o `construir-appimage.sh` copia o ImageMagick do
+sistema de build (`magick` ou `convert`, ou `MAGICK=/caminho/magick`); se não
+houver nenhum, avisa claramente e a AppImage sai sem ele.
+
+## Streaming
+
+A secção **Streaming** tem três serviços: **Amazon Luna**, **GeForce NOW** e
+**Xbox Cloud Gaming**. Escolher um abre o serviço **no seu browser
+predefinido** (`xdg-open` no Linux, `open` no macOS, o abridor de URIs do
+Windows) — exatamente como abrir a página à mão:
+
+| Serviço | Abre |
+|---|---|
+| Amazon Luna | https://luna.amazon.com |
+| GeForce NOW | https://play.geforcenow.com |
+| Xbox Cloud Gaming | https://www.xbox.com/play |
+
+- A conta de cada serviço é **a do seu browser**: se já tiver sessão iniciada
+  lá, entra direto; se não, inicia sessão na página do serviço, como sempre.
+- **A Citadel não faz login por si**, não vê nem guarda palavras-passe,
+  sessões ou cookies, e não fala com estes serviços — só pede ao sistema para
+  abrir o endereço.
+- A lista é fixa: o servidor só abre estes três endereços (pedidos com
+  outro serviço ou outro endereço são recusados).
+- A Citadel não sabe que jogos tem em cada serviço nem se a sua subscrição
+  está ativa; isso é tudo no site do serviço.
 
 ### Instalação por utilizador
 
@@ -276,5 +310,12 @@ systems from Linux, and built by CI — nobody has run them on a real Windows
 PC or Mac yet. They may fail to detect or launch your games, or fail to
 start at all. The builds are **unsigned**: Windows SmartScreen ("More info
 → Run anyway") and macOS Gatekeeper (right-click → Open) will show
-warnings; code signing is out of scope for now. Streaming services are
-planned for later versions.
+warnings; code signing is out of scope for now.
+
+Streaming: Amazon Luna, GeForce NOW and Xbox Cloud Gaming open in your
+default browser (fixed list of URLs; anything else is rejected). Each
+service uses the account already signed in on that browser — Citadel never
+signs in for you and stores no credentials. ImageMagick: **bundled inside
+the AppImage** (covers are processed even on a Linux without ImageMagick);
+on Windows and macOS — and with `instalar.sh` — it is **not** bundled and
+remains an optional external dependency.
